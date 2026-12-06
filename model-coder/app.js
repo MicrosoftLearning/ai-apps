@@ -1,4 +1,4 @@
-import "./llm.js?v=20260814-wllama-351";
+import "./llm.js?v=20261206-wllama-400-connections8";
 
 const statusRuntime = document.getElementById("runtime-status");
 const statusModel = document.getElementById("model-status");

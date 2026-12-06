@@ -3,6 +3,10 @@ Language Playground is an interactive application in which users can analyze tex
 - The primary language the text is written in.
 - Any personally identifiable information, such as names, phone numbers, email addresses, and physical addresses.
 
+# AI runtime
+
+AI-assisted analysis uses Microsoft Phi-4-mini through Wllama v4.0.0, with matching JavaScript and WASM releases from the CDN. GPU acceleration falls back to CPU, and rule-based analysis remains available when the model cannot run.
+
 # Visual layout and style
 
 The app is an interactive playground with two panes:

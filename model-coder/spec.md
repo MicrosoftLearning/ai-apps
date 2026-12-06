@@ -95,7 +95,7 @@ Validation behavior:
 
 ## Local Model Runtime
 
-- Uses `@wllama/wllama` from CDN.
+- Uses `@wllama/wllama` v4.0.0 from CDN, with matching JavaScript and WASM versions.
 - Loads model `Felladrin/gguf-sharded-phi-2-orange-v2` (`phi-2-orange-v2.Q5_K_M.shard-00001-of-00025.gguf`).
 - Converts request message structures to ChatML prompt format.
 - Supports full and streaming completion paths.

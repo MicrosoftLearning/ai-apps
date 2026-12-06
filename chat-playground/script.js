@@ -1,60 +1,4 @@
-import {
-    Wllama,
-    WllamaAbortError,
-    WllamaError
-} from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js';
-
-class FixedWllama extends Wllama {
-    async getResponse(options, isStream) {
-        let finalResult = null;
-
-        while (true) {
-            if (options.abortSignal?.aborted) {
-                throw new WllamaAbortError();
-            }
-
-            const resultChunk = await this.proxy.wllamaAction('get_result', {
-                _name: 'gres_req'
-            });
-            const jsonString = resultChunk.data_json;
-
-            if (!jsonString || jsonString.length === 0) {
-                if (!resultChunk.has_more) {
-                    break;
-                }
-                continue;
-            }
-
-            if (jsonString === 'null') {
-                continue;
-            }
-
-            let jsonData = this.jsonDecode(jsonString);
-            finalResult = jsonData;
-
-            if (resultChunk.is_error) {
-                this.logger().error('Model returned an error:', jsonData);
-                throw new WllamaError(
-                    jsonData.message || 'Unknown inference error',
-                    'inference_error'
-                );
-            }
-
-            if (isStream) {
-                if (!Array.isArray(jsonData)) {
-                    jsonData = [jsonData];
-                }
-
-                for (const chunk of jsonData) {
-                    options.onData?.(chunk);
-                    finalResult = chunk;
-                }
-            }
-        }
-
-        return finalResult;
-    }
-}
+import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
 // Utility function to escape HTML and prevent XSS
 function escapeHtml(text) {
@@ -1487,7 +1431,7 @@ class ChatPlayground {
         this.wllamaLoaded = false;
 
         const CONFIG_PATHS = {
-            default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/wasm/wllama.wasm',
+            default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm',
         };
 
         const useMultiThread = window.crossOriginIsolated === true;
@@ -1502,6 +1446,7 @@ class ChatPlayground {
         };
 
         const baseParams = {
+            connections: 8,
             n_ctx: 712,
             progressCallback: ({ loaded, total }) => {
                 if (this.modelLoadingCancelled) return;
@@ -1539,7 +1484,7 @@ class ChatPlayground {
 
         // Helper: create a fresh Wllama instance and load the model.
         const attemptLoad = async (n_gpu_layers, n_threads) => {
-            this.wllama = new FixedWllama(CONFIG_PATHS);
+            this.wllama = new Wllama(CONFIG_PATHS);
             await this.wllama.loadModelFromHF(modelRef, { ...baseParams, n_gpu_layers, n_threads });
         };
 

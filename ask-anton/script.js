@@ -1,60 +1,4 @@
-import {
-    Wllama,
-    WllamaAbortError,
-    WllamaError
-} from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js';
-
-class FixedWllama extends Wllama {
-    async getResponse(options, isStream) {
-        let finalResult = null;
-
-        while (true) {
-            if (options.abortSignal?.aborted) {
-                throw new WllamaAbortError();
-            }
-
-            const resultChunk = await this.proxy.wllamaAction('get_result', {
-                _name: 'gres_req'
-            });
-            const jsonString = resultChunk.data_json;
-
-            if (!jsonString || jsonString.length === 0) {
-                if (!resultChunk.has_more) {
-                    break;
-                }
-                continue;
-            }
-
-            if (jsonString === 'null') {
-                continue;
-            }
-
-            let jsonData = this.jsonDecode(jsonString);
-            finalResult = jsonData;
-
-            if (resultChunk.is_error) {
-                this.logger().error('Model returned an error:', jsonData);
-                throw new WllamaError(
-                    jsonData.message || 'Unknown inference error',
-                    'inference_error'
-                );
-            }
-
-            if (isStream) {
-                if (!Array.isArray(jsonData)) {
-                    jsonData = [jsonData];
-                }
-
-                for (const chunk of jsonData) {
-                    options.onData?.(chunk);
-                    finalResult = chunk;
-                }
-            }
-        }
-
-        return finalResult;
-    }
-}
+import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
 const DEVICE_MEMORY_GB = navigator.deviceMemory || 0;
 
@@ -732,7 +676,7 @@ class AskAnton {
 
             // Configure the unified WASM build from the same wllama release.
             const CONFIG_PATHS = {
-                default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/wasm/wllama.wasm',
+                default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm',
             };
 
             const useMultiThread = window.crossOriginIsolated === true;
@@ -777,6 +721,7 @@ class AskAnton {
             };
 
             const baseModelConfig = {
+                connections: 8,
                 n_threads: preferredThreads,
                 progressCallback: progressCb
             };
@@ -791,7 +736,7 @@ class AskAnton {
             const attemptLoad = async (n_gpu_layers, n_threads) => {
                 const n_ctx = 1024;
                 console.log(`n_ctx: ${n_ctx} (deviceMemory: ${DEVICE_MEMORY_GB}GB)`);
-                this.wllama = new FixedWllama(CONFIG_PATHS);
+                this.wllama = new Wllama(CONFIG_PATHS);
                 await this.wllama.loadModelFromHF(modelSource, {
                     ...baseModelConfig,
                     n_ctx,
@@ -805,7 +750,7 @@ class AskAnton {
                 /model file not found|file not found/i.test(err?.message || '');
 
             // Delete any cached model files so the next load fetches cleanly from part 1.
-            // wllama 3.x stores files in OPFS under navigator.storage → "cache" directory.
+            // wllama stores files in OPFS under navigator.storage → "cache" directory.
             // OPFS file names are "${sha1(url)}_${filename}" so they contain the model name.
             const clearModelCache = async () => {
                 let deleted = 0;

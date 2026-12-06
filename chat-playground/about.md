@@ -4,7 +4,7 @@ This app is designed as a learning aid for anyone seeking to become familiar wit
 
 ### AI Model
 
-The app uses the **Microsoft Phi-3.5-mini** small language model, hosted via **wllama** (WebAssembly). Where available, it uses WebGPU to run the model on your computer's GPU; reverting to CPU when necessary. It Uses a reduced context window for browser reliability and maintains a short recent conversation history. Works on any device, but responses may be slow when using older or lower-spec hardware.
+The app uses the **Microsoft Phi-3.5-mini** small language model, hosted via **wllama v4** (WebAssembly). Where available, it uses WebGPU to run the model on your computer's GPU; reverting to CPU when necessary. It Uses a reduced context window for browser reliability and maintains a short recent conversation history. Works on any device, but responses may be slow when using older or lower-spec hardware.
 
 If your hardware does not meet the minimum required spec, or if wllama fails; A fallback mode with no model is used. You can also manually switch between modes using the Model dropdown.
 
