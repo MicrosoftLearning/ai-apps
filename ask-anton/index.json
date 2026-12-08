@@ -821,5 +821,37 @@
                 "content": "Microsoft Applied Skills credentials provide a way to demonstrate your ability to perform specific tasks related to AI. These credentials are designed to be more focused than traditional exam-based certifications, enabling you to showcase your skills in a practical test."
             }
         ]
+    },
+    {
+        "category": "AI-assisted development",
+        "link": "https://aka.ms/aisn-ai-assisted-coding",
+        "documents": [
+            {
+                "id": 54,
+                "title": "AI-assisted coding",
+                "keywords": [
+                    "ai-assisted coding",
+                    "ai assisted coding",
+                    "ai-assisted development",
+                    "ai assisted development",
+                    "code generation",
+                    "vibe coding",
+                    "coding assistant",
+                    "ai pair programming"
+                ],
+                "content": "AI-assisted coding uses generative AI to help developers write, understand, debug, refactor, and test code. Developers provide natural language prompts and relevant project context to receive code suggestions, explanations, or proposed changes. It can speed up routine tasks such as code generation, documentation, and creating unit tests. Vibe coding is an informal approach that emphasizes describing desired behavior and iterating on AI-generated code through prompts. Developers remain responsible for reviewing and testing generated code for correctness, security, and maintainability."
+            },
+            {
+                "id": 55,
+                "title": "GitHub Copilot",
+                "keywords": [
+                    "github copilot",
+                    "visual studio code",
+                    "vs code",
+                    "vscode"
+                ],
+                "content": "GitHub Copilot is an AI coding assistant that helps developers work with code in editors such as Visual Studio Code and on GitHub. It provides inline code completions and chat for explaining code, generating tests, debugging, and refactoring. In Visual Studio Code, agent mode can work across files, propose edits, and run tools to carry out development tasks with developer oversight. Developers guide Copilot with prompts, project context, and custom instructions, and should review suggested changes and validate them with tests before use."
+            }
+        ]
     }
 ]
