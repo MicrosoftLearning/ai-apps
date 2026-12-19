@@ -19,6 +19,8 @@
         <symbol id="icon-run" viewBox="0 0 24 24"><path d="m7 4 14 8-14 8V4Z"/></symbol>
         <symbol id="icon-clear" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
         <symbol id="icon-theme" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+        <symbol id="icon-collapse" viewBox="0 0 24 24"><path d="M15 5h5v14h-5M10 8l4 4-4 4M14 12H3"/></symbol>
+        <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M15 5h5v14h-5M9 8l-4 4 4 4M5 12h10"/></symbol>
     </svg>
     <div class="app-shell">
         <header class="topbar">
@@ -49,8 +51,8 @@
                 </section>
             </div>
             <div id="vertical-splitter" class="splitter vertical" role="separator" aria-label="Resize code and chat panes" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="55" tabindex="0"></div>
-            <section class="panel chat-panel" aria-labelledby="chat-heading">
-                <header class="panel-header"><h2 id="chat-heading">AI assistant</h2><span class="local-badge">Local Phi 4-mini</span><button id="new-chat-btn" type="button" title="Restart the conversation">New chat</button></header>
+            <section id="chat-panel" class="panel chat-panel" aria-labelledby="chat-heading">
+                <header class="panel-header"><h2 id="chat-heading">AI assistant</h2><span class="local-badge">Local Phi 4-mini</span><button id="new-chat-btn" type="button" title="Restart the conversation">New chat</button><button id="collapse-chat-btn" type="button" title="Collapse AI assistant" aria-label="Collapse AI assistant" aria-controls="chat-panel" aria-expanded="true"><svg><use href="#icon-collapse"/></svg></button></header>
                 <div class="model-controls">
                     <p id="model-status" role="status">Load the model to start chatting. Your code and prompts stay in this browser.</p>
                     <progress id="model-progress" max="100" value="0" aria-label="Model download progress" hidden></progress>
@@ -66,6 +68,7 @@
                     <div class="composer-footer"><span class="hint">Enter to send &middot; Shift+Enter for a new line</span><button id="send-btn" class="primary" type="submit" disabled>Send</button><button id="stop-btn" type="button" hidden>Stop</button></div>
                 </form>
             </section>
+            <button id="expand-chat-btn" class="expand-chat-btn" type="button" title="Expand AI assistant" aria-label="Expand AI assistant" aria-controls="chat-panel" aria-expanded="false" hidden><svg><use href="#icon-expand"/></svg></button>
         </main>
         <footer id="app-status" class="app-status" role="status">Educational use only. Files, Python execution, and AI inference are local.</footer>
     </div>

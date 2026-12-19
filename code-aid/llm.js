@@ -17,6 +17,8 @@ export class CodingModel {
         this.history = [];
         this.patterns = [];
         this.ready = false;
+        this.usingGPU = false;
+        this.gpuDisabled = false;
     }
 
     async load() {
@@ -38,7 +40,7 @@ export class CodingModel {
             });
             const threads = window.crossOriginIsolated ? Math.max(1, (navigator.hardwareConcurrency || 4) - 2) : 1;
             let useGPU = false;
-            if (navigator.gpu) {
+            if (navigator.gpu && !this.gpuDisabled) {
                 try {
                     const adapter = await navigator.gpu.requestAdapter();
                     const info = adapter?.info ?? await adapter?.requestAdapterInfo?.();
@@ -64,6 +66,7 @@ export class CodingModel {
                         n_ctx: CONTEXT_SIZE,
                         n_gpu_layers: attempt.layers,
                         n_threads: attempt.threads,
+                        ...(attempt.layers > 0 ? { n_batch: 128, n_ubatch: 32 } : {}),
                         progressCallback: ({ loaded, total }) => {
                             if (total > 0) {
                                 const percent = Math.min(100, Math.round(loaded / total * 100));
@@ -71,6 +74,7 @@ export class CodingModel {
                             }
                         }
                     });
+                    this.usingGPU = attempt.layers > 0;
                     this.ready = true;
                     this.onStatus(`Phi 4-mini ready on ${attempt.layers ? "GPU" : "CPU"}.`);
                     break;
@@ -90,6 +94,7 @@ export class CodingModel {
         const engine = this.engine;
         this.engine = null;
         this.ready = false;
+        this.usingGPU = false;
         if (engine) {
             try {
                 await engine.exit();
@@ -105,47 +110,77 @@ export class CodingModel {
             throw new Error("This prompt was blocked by the educational content filter. Try rephrasing it.");
         }
         this.controller = new AbortController();
-        let text = "";
-        let finishReason = null;
         try {
-            const current = {
-                role: "user",
-                content: `${prompt}\n\nCurrent Python editor code (may be empty):\n\`\`\`python\n${code}\n\`\`\``
-            };
-            const messages = [{ role: "system", content: SYSTEM_PROMPT }, ...this.history, current];
-            // Budget using model tokens, reserving output and chat-template overhead.
-            const countTokens = async () => (await this.engine.tokenize(messages.map((message) => message.content).join("\n"))).length + messages.length * 32;
-            while (await countTokens() > CONTEXT_SIZE - MAX_OUTPUT_TOKENS && messages.length > 2) {
-                messages.splice(1, 2);
-            }
-            if (await countTokens() > CONTEXT_SIZE - MAX_OUTPUT_TOKENS) {
-                throw new Error("The prompt and editor code are too long for this local model. Shorten them and try again; no code was truncated.");
-            }
-            if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
-            await this.engine.createChatCompletion({
-                messages, max_tokens: MAX_OUTPUT_TOKENS,
-                temperature: 0.2, top_k: 30, top_p: 0.85,
-                penalty_repeat: 1.1, cache_prompt: false,
-                abortSignal: this.controller.signal, stream: true,
-                onData: (chunk) => {
-                    const choice = chunk.choices?.[0];
-                    if (choice?.finish_reason) finishReason = choice.finish_reason;
-                    text += choice?.delta?.content || "";
-                    onText(text);
+            while (true) {
+                try {
+                    return await this.generateResponse(prompt, code, onText);
+                } catch (error) {
+                    const crashed = error.name === "RuntimeError" ||
+                        /wllama has crashed|device (?:is )?lost|DXGI_ERROR_DEVICE_(?:HUNG|REMOVED)/i.test(error.message || "");
+                    if (!crashed) throw error;
+                    console.warn("Model runtime failed:", error);
+                    const retryOnCPU = this.usingGPU;
+                    if (retryOnCPU) this.gpuDisabled = true;
+                    await this.release();
+                    if (!retryOnCPU || this.controller.signal.aborted) {
+                        this.onStatus("AI runtime stopped. Select Load AI model to reload.");
+                        if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
+                        throw error;
+                    }
+                    this.onStatus("GPU runtime failed. Reloading on CPU and retrying...");
+                    onText("");
+                    try {
+                        await this.load();
+                    } catch (loadError) {
+                        this.onStatus("CPU recovery failed. Select Load AI model to retry.");
+                        throw loadError;
+                    }
+                    if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
                 }
-            });
-            if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
-            if (!text.trim()) throw new Error("The model returned an empty response. Try again.");
-            if (finishReason !== "stop" && finishReason !== "length") {
-                throw new Error("The model response did not finish normally. Retry before applying code.");
             }
-            if (finishReason === "stop") {
-                this.history = [...messages.slice(1), { role: "assistant", content: text }].slice(-4);
-            }
-            return { text, truncated: finishReason === "length" };
         } finally {
             this.controller = null;
         }
+    }
+
+    async generateResponse(prompt, code, onText) {
+        let text = "";
+        let finishReason = null;
+        const current = {
+            role: "user",
+            content: `${prompt}\n\nCurrent Python editor code (may be empty):\n\`\`\`python\n${code}\n\`\`\``
+        };
+        const messages = [{ role: "system", content: SYSTEM_PROMPT }, ...this.history, current];
+        // Budget using model tokens, reserving output and chat-template overhead.
+        const countTokens = async () => (await this.engine.tokenize(messages.map((message) => message.content).join("\n"))).length + messages.length * 32;
+        while (await countTokens() > CONTEXT_SIZE - MAX_OUTPUT_TOKENS && messages.length > 2) {
+            messages.splice(1, 2);
+        }
+        if (await countTokens() > CONTEXT_SIZE - MAX_OUTPUT_TOKENS) {
+            throw new Error("The prompt and editor code are too long for this local model. Shorten them and try again; no code was truncated.");
+        }
+        if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
+        await this.engine.createChatCompletion({
+            messages, max_tokens: MAX_OUTPUT_TOKENS,
+            temperature: 0.5, top_k: 30, top_p: 0.85,
+            penalty_repeat: 1.1, cache_prompt: false,
+            abortSignal: this.controller.signal, stream: true,
+            onData: (chunk) => {
+                const choice = chunk.choices?.[0];
+                if (choice?.finish_reason) finishReason = choice.finish_reason;
+                text += choice?.delta?.content || "";
+                onText(text);
+            }
+        });
+        if (this.controller.signal.aborted) throw new DOMException("Response stopped.", "AbortError");
+        if (!text.trim()) throw new Error("The model returned an empty response. Try again.");
+        if (finishReason !== "stop" && finishReason !== "length") {
+            throw new Error("The model response did not finish normally. Retry before applying code.");
+        }
+        if (finishReason === "stop") {
+            this.history = [...messages.slice(1), { role: "assistant", content: text }].slice(-4);
+        }
+        return { text, truncated: finishReason === "length" };
     }
 
     stop() {

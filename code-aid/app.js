@@ -33,6 +33,8 @@ function updateControls() {
     byId("stop-btn").hidden = !generating;
     byId("send-btn").hidden = generating;
     byId("load-model-btn").disabled = loadingModel || model.loading;
+    byId("load-model-btn").hidden = model.ready || generating;
+    byId("model-progress").hidden = !model.loading;
     byId("open-btn").disabled = opening;
 }
 
@@ -129,6 +131,21 @@ byId("theme-btn").addEventListener("click", () => {
     byId("theme-btn").setAttribute("aria-pressed", String(light));
     python.fit();
 });
+const chatPanel = byId("chat-panel");
+const chatSplitter = byId("vertical-splitter");
+const collapseChatButton = byId("collapse-chat-btn");
+const expandChatButton = byId("expand-chat-btn");
+function setChatCollapsed(collapsed) {
+    byId("workspace").classList.toggle("chat-collapsed", collapsed);
+    chatPanel.hidden = collapsed;
+    chatSplitter.hidden = collapsed;
+    expandChatButton.hidden = !collapsed;
+    collapseChatButton.setAttribute("aria-expanded", String(!collapsed));
+    expandChatButton.setAttribute("aria-expanded", String(!collapsed));
+    (collapsed ? expandChatButton : collapseChatButton).focus();
+}
+collapseChatButton.addEventListener("click", () => setChatCollapsed(true));
+expandChatButton.addEventListener("click", () => setChatCollapsed(false));
 editor.addEventListener("keydown", (event) => {
     if (event.key === "Tab") {
         event.preventDefault();
@@ -152,7 +169,7 @@ function initializeSplitter(splitter, container, property, vertical, min, max) {
     const apply = (percent) => {
         const value = Math.min(max, Math.max(min, percent));
         if (vertical && isHorizontal()) {
-            container.style.gridTemplateRows = `${value * 11}px 10px ${1100 - value * 11}px`;
+            container.style.setProperty("--mobile-workspace-rows", `${value * 11}px 10px ${1100 - value * 11}px`);
         } else {
             container.style.setProperty(property, `${value}%`);
         }
@@ -187,7 +204,7 @@ function initializeSplitter(splitter, container, property, vertical, min, max) {
     });
     const syncOrientation = () => {
         splitter.setAttribute("aria-orientation", isHorizontal() ? "horizontal" : "vertical");
-        if (vertical && !isHorizontal()) container.style.removeProperty("grid-template-rows");
+        if (vertical && !isHorizontal()) container.style.removeProperty("--mobile-workspace-rows");
     };
     window.addEventListener("resize", syncOrientation);
     syncOrientation();
