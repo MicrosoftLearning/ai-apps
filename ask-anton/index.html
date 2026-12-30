@@ -113,8 +113,9 @@
                         </button>
                     </div>
                     <div class="example-questions">
-                        <p class="example-label" id="example-label">Try asking:</p>
-                        <div class="example-buttons" role="region" aria-labelledby="example-label">
+                        <button type="button" class="example-toggle" id="example-toggle" aria-expanded="true"
+                            aria-controls="example-buttons">Hide suggested prompts</button>
+                        <div class="example-buttons" id="example-buttons" role="region" aria-label="Suggested prompts">
                             <button class="example-btn" data-question="How do LLMs work?" aria-label="Ask about LLMs">
                                 How do LLMs work?
                             </button>

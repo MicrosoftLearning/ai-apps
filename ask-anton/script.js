@@ -1,6 +1,9 @@
 import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
-const DEVICE_MEMORY_GB = navigator.deviceMemory || 0;
+const WLLAMA_CONTEXT_SIZE = 4096;
+const WLLAMA_MAX_OUTPUT_TOKENS = 1024;
+const WLLAMA_GPU_BATCH_SIZE = 128;
+const WLLAMA_GPU_UBATCH_SIZE = 32;
 
 // Delay (ms) before clearing the search-status hint shown beneath the input
 // after a response finishes streaming. Tuned to stay visible long enough to read.
@@ -539,35 +542,6 @@ class AskAnton {
         }
     }
 
-    /**
-     * Check if the device meets minimum hardware requirements for running
-     * the Phi 4-mini model. Returns false if device memory or CPU cores
-     * are below the minimum thresholds, or if a mobile device is detected.
-     * @returns {boolean} true if hardware meets requirements, false otherwise.
-     */
-    checkHardwareRequirements() {
-        const MIN_MEMORY_GB = 8;
-        const MIN_CORES = 8;
-
-        // Check for mobile devices
-        if (this.isMobile) {
-            console.log('Mobile device detected - disabling Phi 4-mini');
-            return false;
-        }
-
-        const cores = navigator.hardwareConcurrency || 0;
-
-        console.log(`Hardware check: ${DEVICE_MEMORY_GB}GB RAM, ${cores} cores`);
-        console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-        if (DEVICE_MEMORY_GB < MIN_MEMORY_GB || cores < MIN_CORES) {
-            console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-            return false;
-        }
-
-        return true;
-    }
-
     // ============================================================================
     // LLM ENGINE INITIALIZATION (wllama)
     // ============================================================================
@@ -583,17 +557,6 @@ class AskAnton {
             this.initializeBasicMode(
                 'Ready to chat! (Basic mode)',
                 '🧪 DEBUG: Running in forced Basic mode for testing.'
-            );
-            return;
-        }
-
-        // Check hardware requirements before attempting to load model
-        if (!this.checkHardwareRequirements()) {
-            console.log('Hardware requirements not met, using Basic mode only');
-            this.availableModes.wllama = false;
-            this.initializeBasicMode(
-                'Ready to chat! (Basic mode)',
-                'Using basic mode (This device doesn\'t meet the minimum requirements for AI mode.)'
             );
             return;
         }
@@ -679,9 +642,10 @@ class AskAnton {
                 default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm',
             };
 
-            const useMultiThread = window.crossOriginIsolated === true;
             const availableThreads = navigator.hardwareConcurrency || 4;
-            const preferredThreads = useMultiThread ? Math.max(1, availableThreads - 2) : 1;
+            const preferredThreads = window.crossOriginIsolated
+                ? Math.max(1, availableThreads - 2)
+                : 1;
             console.log(`Cross-origin isolated: ${window.crossOriginIsolated}, available threads: ${availableThreads}, attempting ${preferredThreads} thread(s)`);
 
             // Track when download completes so we can show "Initializing..." message
@@ -734,14 +698,17 @@ class AskAnton {
 
             // Helper to attempt a model load; always creates a fresh Wllama instance.
             const attemptLoad = async (n_gpu_layers, n_threads) => {
-                const n_ctx = 1024;
-                console.log(`n_ctx: ${n_ctx} (deviceMemory: ${DEVICE_MEMORY_GB}GB)`);
+                console.log(`n_ctx: ${WLLAMA_CONTEXT_SIZE}`);
                 this.wllama = new Wllama(CONFIG_PATHS);
                 await this.wllama.loadModelFromHF(modelSource, {
                     ...baseModelConfig,
-                    n_ctx,
+                    n_ctx: WLLAMA_CONTEXT_SIZE,
                     n_gpu_layers,
-                    n_threads
+                    n_threads,
+                    ...(n_gpu_layers > 0 ? {
+                        n_batch: WLLAMA_GPU_BATCH_SIZE,
+                        n_ubatch: WLLAMA_GPU_UBATCH_SIZE
+                    } : {})
                 });
             };
 
@@ -781,8 +748,8 @@ class AskAnton {
             // Flag prevents retrying cache-clear more than once.
             let cacheWasCleared = false;
 
-            // GPU-first (skipped if gpuFailed is true). Partial layer offload (10 of 32
-            // layers) falls back to CPU multi-thread, then CPU single-thread.
+            // GPU-first (skipped if gpuFailed is true), then CPU multi-thread,
+            // then CPU single-thread.
             let initializedWithGPU = false;
 
             // Qualcomm Adreno WebGPU has precision bugs that cause hallucinations.
@@ -816,7 +783,7 @@ class AskAnton {
             const loadWithFallback = async () => {
                 if (GPU_ENABLED && !this.gpuFailed) {
                     try {
-                        // First attempt: full GPU offload (all 32 layers) with n_ctx 1024.
+                        // First attempt: full GPU offload (all 32 layers).
                         // Full offload avoids the precision mismatch at CPU/GPU layer boundaries
                         // that caused garbled tokens with partial offload.
                         await attemptLoad(32, preferredThreads);
@@ -1048,6 +1015,34 @@ class AskAnton {
     // EVENT LISTENERS
     // ============================================================================
 
+    /** Show or hide the suggested prompts, remembering the user's choice. */
+    setupExampleToggle() {
+        const toggle = document.getElementById('example-toggle');
+        const buttons = document.getElementById('example-buttons');
+        const storageKey = 'askAnton.hideSuggestions';
+        const setHidden = (hidden) => {
+            buttons.hidden = hidden;
+            toggle.setAttribute('aria-expanded', String(!hidden));
+            toggle.textContent = `${hidden ? 'Show' : 'Hide'} suggested prompts`;
+        };
+
+        // Storage can be unavailable (e.g. blocked by privacy settings).
+        try {
+            setHidden(localStorage.getItem(storageKey) === 'true');
+        } catch (_) { }
+
+        toggle.addEventListener('click', () => {
+            const chat = this.elements.chatMessages;
+            const wasAtBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 5;
+            const hidden = !buttons.hidden;
+            setHidden(hidden);
+            if (wasAtBottom) this.scrollToBottom();
+            try {
+                localStorage.setItem(storageKey, String(hidden));
+            } catch (_) { }
+        });
+    }
+
     /** Bind all DOM event listeners. Called once from {@link initialize}. */
     setupEventListeners() {
         // Send button click
@@ -1173,6 +1168,8 @@ class AskAnton {
                 }
             }
         });
+
+        this.setupExampleToggle();
 
         // Example question buttons
         const exampleBtns = document.querySelectorAll('.example-btn');
@@ -1471,13 +1468,7 @@ class AskAnton {
         });
 
         // Build context from matched documents.
-        // On low-memory devices (<16GB), inject only the first sentence of each document
-        // to keep the prompt short and reduce prefill time on slow CPUs.
-        const contextParts = rankedMatches.map(match => {
-            return DEVICE_MEMORY_GB < 16
-                ? this.extractFirstSentence(match.document.content) || match.document.content
-                : match.document.content;
-        });
+        const contextParts = rankedMatches.map(match => match.document.content);
 
         const categories = [...new Set(rankedMatches.map(m => m.category))];
         const links = [...new Set(rankedMatches.map(m => m.link))];
@@ -1915,14 +1906,13 @@ class AskAnton {
         return true;
     }
 
-    /** Store one complete turn on low-memory devices, otherwise store two. */
+    /** Store the two most recent complete turns. */
     rememberConversationTurn(userMessage, assistantMessage) {
         this.conversationHistory.push(
             { role: 'user', content: userMessage },
             { role: 'assistant', content: assistantMessage }
         );
-        const historyEntryLimit = DEVICE_MEMORY_GB < 16 ? 2 : 4;
-        this.conversationHistory = this.conversationHistory.slice(-historyEntryLimit);
+        this.conversationHistory = this.conversationHistory.slice(-4);
     }
 
     // === Microsoft Learn MCP server integration ============================
@@ -2623,7 +2613,7 @@ class AskAnton {
 
             await this.wllama.createChatCompletion({
                 messages: messages,
-                max_tokens: this.wllama_usedGPU ? 384 : (navigator.deviceMemory || 0) >= 16 ? 200 : 140,
+                max_tokens: WLLAMA_MAX_OUTPUT_TOKENS,
                 temperature: 0.1,
                 top_k: 30,
                 top_p: 0.85,
