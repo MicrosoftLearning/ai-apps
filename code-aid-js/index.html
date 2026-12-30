@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Learn AI-assisted web coding with a local Phi 4-mini model and a live HTML and JavaScript preview.">
+    <title>Code AId JS</title>
+    <link rel="stylesheet" href="../code-aid/styles.css">
+    <link rel="stylesheet" href="styles.css">
+    <script src="coi-serviceworker.js"></script>
+    <script type="module" src="app.js"></script>
+</head>
+<body>
+    <a class="skip-link" href="#code-editor">Skip to code editor</a>
+    <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-new" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7l-5-5Zm0 0v5h5M8 13h8m-4-4v8"/></symbol>
+        <symbol id="icon-open" viewBox="0 0 24 24"><path d="M3 7V4h6l3 3h9v13H3V7Zm0 3h18"/></symbol>
+        <symbol id="icon-save" viewBox="0 0 24 24"><path d="M4 3h14l3 3v15H3V3h1Zm3 0v7h10V3M7 21v-7h10v7"/></symbol>
+        <symbol id="icon-run" viewBox="0 0 24 24"><path d="m7 4 14 8-14 8V4Z"/></symbol>
+        <symbol id="icon-clear" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+        <symbol id="icon-theme" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></symbol>
+        <symbol id="icon-collapse" viewBox="0 0 24 24"><path d="M15 5h5v14h-5M10 8l4 4-4 4M14 12H3"/></symbol>
+        <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M15 5h5v14h-5M9 8l-4 4 4 4M5 12h10"/></symbol>
+    </svg>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand"><h1>Code <span>AId</span> JS</h1><p>Your in-browser HTML and JavaScript coding companion</p></div>
+            <div class="toolbar" role="toolbar" aria-label="Code tools">
+                <button id="new-btn" title="New page" aria-label="New page"><svg><use href="#icon-new"/></svg></button>
+                <button id="open-btn" title="Open HTML file" aria-label="Open HTML file"><svg><use href="#icon-open"/></svg></button>
+                <button id="save-btn" title="Save HTML file" aria-label="Save HTML file"><svg><use href="#icon-save"/></svg></button>
+                <span class="toolbar-divider"></span>
+                <button id="run-btn" class="primary" title="Run in preview (Ctrl+Enter)"><svg><use href="#icon-run"/></svg><span>Run</span></button>
+                <button id="clear-btn" title="Clear preview" aria-label="Clear preview"><svg><use href="#icon-clear"/></svg></button>
+                <span class="toolbar-divider"></span>
+                <button id="theme-btn" title="Switch to light mode" aria-label="Switch to light mode" aria-pressed="false"><svg><use href="#icon-theme"/></svg></button>
+            </div>
+            <input id="file-input" type="file" accept=".html,.htm,text/html" hidden>
+        </header>
+        <main id="workspace" class="workspace" aria-label="Coding workspace">
+            <div id="code-panes" class="code-panes">
+                <section class="panel editor-panel" aria-labelledby="editor-heading">
+                    <header class="panel-header"><h2 id="editor-heading">HTML &amp; JavaScript editor</h2><span id="filename">index.html</span></header>
+                    <textarea id="code-editor" aria-label="HTML and JavaScript code editor" aria-describedby="editor-help" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder="<!-- Write HTML and JavaScript here, or ask Code AId to help. -->"></textarea>
+                    <footer id="editor-help" class="panel-footer">Tab: indent &middot; Escape: leave editor &middot; Ctrl+Enter: run</footer>
+                </section>
+                <div id="horizontal-splitter" class="splitter horizontal" role="separator" aria-label="Resize editor and preview" aria-orientation="horizontal" aria-valuemin="20" aria-valuemax="80" aria-valuenow="50" tabindex="0"></div>
+                <section class="panel preview-panel" aria-labelledby="preview-heading">
+                    <header class="panel-header"><h2 id="preview-heading">Preview</h2><span id="preview-status" role="status">Not running</span></header>
+                    <div id="preview-container"><p class="terminal-note">Select Run to preview your page.</p></div>
+                    <ol id="console-output" class="console-output" role="log" aria-label="Preview console" hidden></ol>
+                </section>
+            </div>
+            <div id="vertical-splitter" class="splitter vertical" role="separator" aria-label="Resize code and chat panes" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="75" aria-valuenow="55" tabindex="0"></div>
+            <section id="chat-panel" class="panel chat-panel" aria-labelledby="chat-heading">
+                <header class="panel-header"><h2 id="chat-heading">AI assistant</h2><span class="local-badge">Local Phi 4-mini</span><button id="new-chat-btn" type="button" title="Restart the conversation">New chat</button><button id="collapse-chat-btn" type="button" title="Collapse AI assistant" aria-label="Collapse AI assistant" aria-controls="chat-panel" aria-expanded="true"><svg><use href="#icon-collapse"/></svg></button></header>
+                <div class="model-controls">
+                    <p id="model-status" role="status">Load the model to start chatting. Your code and prompts stay in this browser.</p>
+                    <progress id="model-progress" max="100" value="0" aria-label="Model download progress" hidden></progress>
+                    <button id="load-model-btn">Load AI model</button>
+                    <p class="hint">The first load downloads several GB and caches the model. A modern desktop browser is recommended; CPU responses can be slow.</p>
+                </div>
+                <div id="chat-messages" class="chat-messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions">
+                    <article class="message welcome"><h3>Meet your coding companion</h3><p>Ask me to create a simple web page app, or to explain or fix your HTML and JavaScript. Each prompt includes the current editor code.</p><p>Try <em>“Create a page with a button that counts how many times it is clicked.”</em></p><p>Review generated code before applying or running it. AI can make mistakes.</p></article>
+                </div>
+                <form id="chat-form" class="chat-form">
+                    <label class="sr-only" for="prompt-input">Message to Code AId</label>
+                    <textarea id="prompt-input" rows="3" placeholder="Describe the page you want..." disabled></textarea>
+                    <div class="composer-footer"><span class="hint">Enter to send &middot; Shift+Enter for a new line</span><button id="send-btn" class="primary" type="submit" disabled>Send</button><button id="stop-btn" type="button" hidden>Stop</button></div>
+                </form>
+            </section>
+            <button id="expand-chat-btn" class="expand-chat-btn" type="button" title="Expand AI assistant" aria-label="Expand AI assistant" aria-controls="chat-panel" aria-expanded="false" hidden><svg><use href="#icon-expand"/></svg></button>
+        </main>
+        <footer id="app-status" class="app-status" role="status">Educational use only. Files, page preview, and AI inference are local.</footer>
+    </div>
+</body>
+</html>
