@@ -476,17 +476,46 @@ header h1 {
     margin-bottom: 0;
 }
 
-.example-label {
+.example-toggle {
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    font-family: inherit;
     font-size: 0.85em;
     color: #666;
-    margin-bottom: 8px;
     font-weight: 500;
+    cursor: pointer;
+}
+
+.example-toggle::before {
+    content: '▸' / '';
+    display: inline-block;
+    margin-right: 6px;
+}
+
+.example-toggle[aria-expanded="true"]::before {
+    content: '▾' / '';
+}
+
+.example-toggle:hover {
+    color: #0078d4;
+}
+
+.example-toggle:focus-visible {
+    outline: 2px solid #0078d4;
+    outline-offset: 2px;
+    border-radius: 4px;
 }
 
 .example-buttons {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+.example-buttons[hidden] {
+    display: none;
 }
 
 .example-btn {

@@ -895,6 +895,36 @@ IMPORTANT: Follow these guidelines when responding:
         }
     }
 
+    setupExampleToggle() {
+        const toggle = document.getElementById('example-toggle');
+        const buttons = document.getElementById('example-buttons');
+        const storageKey = 'askAzure.hideSuggestions';
+        const setHidden = (hidden) => {
+            buttons.hidden = hidden;
+            toggle.setAttribute('aria-expanded', String(!hidden));
+            toggle.textContent = `${hidden ? 'Show' : 'Hide'} suggested prompts`;
+        };
+
+        try {
+            setHidden(localStorage.getItem(storageKey) === 'true');
+        } catch (error) {
+            console.warn('Could not restore suggested prompts preference:', error);
+        }
+
+        toggle.addEventListener('click', () => {
+            const chat = this.elements.chatMessages;
+            const wasAtBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 5;
+            const hidden = !buttons.hidden;
+            setHidden(hidden);
+            if (wasAtBottom) this.scrollToBottom();
+            try {
+                localStorage.setItem(storageKey, String(hidden));
+            } catch (error) {
+                console.warn('Could not save suggested prompts preference:', error);
+            }
+        });
+    }
+
     setupEventListeners() {
         // Send message or stop response
         this.elements.sendBtn.addEventListener('click', () => {
@@ -1072,6 +1102,8 @@ IMPORTANT: Follow these guidelines when responding:
                 // Config modal cannot be closed with Escape - must use Cancel or Save
             }
         });
+
+        this.setupExampleToggle();
 
         // Example question buttons
         const exampleBtns = document.querySelectorAll('.example-btn');
