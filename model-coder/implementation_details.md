@@ -175,12 +175,14 @@ This wrapper applies to all user-authored code, not only built-in samples.
 
 `_loadWllamaModel()` uses:
 
-- model: `Felladrin/gguf-sharded-phi-2-orange-v2`
-- file: `phi-2-orange-v2.Q5_K_M.shard-00001-of-00025.gguf`
-- `n_ctx: 384`
+- model: `unsloth/Phi-4-mini-instruct-GGUF` (`Q4_K_M`)
+- `n_ctx: 4096`, with up to 1024 output tokens
+- `n_gpu_layers`: 32 when WebGPU is usable (with `n_batch: 128`, `n_ubatch: 32`), otherwise 0
 - `n_threads`: dynamic (`max(1, hardwareConcurrency - 2)` when cross-origin isolated; fallback to `1`)
 
-`WASM_PATHS` maps single-thread and multi-thread keys to their matching wasm paths.
+There is no minimum hardware check; Basic mode is used if the model fails to load or run.
+
+`WASM_PATHS` points to the unified wllama wasm build.
 
 ### 7.2 Request handling
 

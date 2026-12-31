@@ -6,6 +6,9 @@ const WASM_PATHS = {
 
 const MODEL_REPO = "unsloth/Phi-4-mini-instruct-GGUF";
 const MODEL_QUANT = "Q4_K_M";
+const MODEL_N_CTX = 4096;
+const GPU_BATCH_SIZE = 128;
+const GPU_UBATCH_SIZE = 32;
 
 // Information Extractor Application
 // Extract structured information from images
@@ -56,22 +59,6 @@ class InfoExtractorApp {
             console.log('[DEBUG MODE] Debug config:', { enabled, forceWllamaGenerationFail });
         }
         return { enabled, forceWllamaGenerationFail };
-    }
-
-    checkHardwareRequirements() {
-        const MIN_MEMORY_GB = 8;
-        const MIN_CORES = 8;
-        const deviceMemory = navigator.deviceMemory || 0;
-        const cores = navigator.hardwareConcurrency || 0;
-
-        console.log(`Hardware check: ${deviceMemory}GB RAM, ${cores} cores`);
-        console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-        if (deviceMemory < MIN_MEMORY_GB || cores < MIN_CORES) {
-            console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-            return false;
-        }
-        return true;
     }
 
     showModelLoading() {
@@ -628,24 +615,6 @@ class InfoExtractorApp {
     }
 
     async initializeModel() {
-        // Check hardware requirements before attempting to load model
-        if (!this.checkHardwareRequirements()) {
-            this.isModelLoaded = false;
-            this.useAI = false;
-            this.hideModelLoading();
-
-            // Disable AI toggle since model cannot load
-            if (this.aiToggle) {
-                this.aiToggle.disabled = true;
-                this.aiToggle.checked = false;
-            }
-
-            // Load the default receipt image
-            this.loadDefaultReceipt();
-
-            return;
-        }
-
         // Reset cancellation flag and set loading state
         this.cancelModelLoad = false;
         this.isLoadingModel = true;
@@ -701,7 +670,14 @@ class InfoExtractorApp {
             const attemptLoad = async (n_gpu_layers, n_threads) => {
                 if (this.wllama) { try { await this.wllama.exit(); } catch (_) { } this.wllama = null; }
                 this.wllama = new Wllama(WASM_PATHS);
-                await this.wllama.loadModelFromHF(modelRef, { connections: 8, n_ctx: 768, n_gpu_layers, n_threads, progressCallback });
+                await this.wllama.loadModelFromHF(modelRef, {
+                    connections: 8,
+                    n_ctx: MODEL_N_CTX,
+                    n_gpu_layers,
+                    n_threads,
+                    progressCallback,
+                    ...(n_gpu_layers > 0 ? { n_batch: GPU_BATCH_SIZE, n_ubatch: GPU_UBATCH_SIZE } : {})
+                });
             };
 
             const loadWithFallback = async () => {
@@ -791,7 +767,7 @@ class InfoExtractorApp {
         const tryLoad = async (n_threads) => {
             if (this.wllama) { try { await this.wllama.exit(); } catch (_) { } this.wllama = null; }
             this.wllama = new Wllama(WASM_PATHS);
-            await this.wllama.loadModelFromHF(modelRef, { connections: 8, n_ctx: 768, n_gpu_layers: 0, n_threads, progressCallback: () => { } });
+            await this.wllama.loadModelFromHF(modelRef, { connections: 8, n_ctx: MODEL_N_CTX, n_gpu_layers: 0, n_threads, progressCallback: () => { } });
         };
 
         if (preferredThreads > 1) {
@@ -1013,7 +989,7 @@ class InfoExtractorApp {
 
         try {
             // Truncate OCR text to avoid overflowing the model's context window
-            const MAX_OCR_CHARS = 1200;
+            const MAX_OCR_CHARS = 4000;
             const ocrText = this.ocrData.text.length > MAX_OCR_CHARS
                 ? this.ocrData.text.substring(0, MAX_OCR_CHARS) + '...'
                 : this.ocrData.text;

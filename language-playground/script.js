@@ -1,5 +1,9 @@
 import { Wllama } from "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js";
 
+const WLLAMA_CONTEXT_SIZE = 4096;
+const WLLAMA_GPU_BATCH_SIZE = 128;
+const WLLAMA_GPU_UBATCH_SIZE = 32;
+
 const WASM_PATHS = {
     default: "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm"
 };
@@ -784,33 +788,8 @@ const MODEL_QUANT = "Q4_K_M";
         reader.readAsText(file);
     }
 
-    function checkHardwareRequirements() {
-        const MIN_MEMORY_GB = 8;
-        const MIN_CORES = 8;
-        const deviceMemory = navigator.deviceMemory || 0;
-        const cores = navigator.hardwareConcurrency || 0;
-
-        console.log(`Hardware check: ${deviceMemory}GB RAM, ${cores} cores`);
-        console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-        if (deviceMemory < MIN_MEMORY_GB || cores < MIN_CORES) {
-            console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-            return false;
-        }
-        return true;
-    }
-
     async function initializeModel() {
         if (isLoadingModel || isModelLoaded) return;
-
-        // Check hardware requirements before attempting to load model
-        if (!checkHardwareRequirements()) {
-            isModelLoaded = false;
-            updateModelStatus("Rule-based detection ready", false);
-            enableUI();
-            console.log('Model loading skipped - hardware requirements not met');
-            return;
-        }
 
         isLoadingModel = true;
         wllamaUsedGPU = false;
@@ -863,7 +842,17 @@ const MODEL_QUANT = "Q4_K_M";
             const attemptLoad = async function (n_gpu_layers, n_threads) {
                 if (wllamaInstance) { try { await wllamaInstance.exit(); } catch (_) { } wllamaInstance = null; }
                 wllamaInstance = new Wllama(WASM_PATHS);
-                await wllamaInstance.loadModelFromHF(modelRef, { connections: 8, n_ctx: 712, n_gpu_layers, n_threads, progressCallback });
+                await wllamaInstance.loadModelFromHF(modelRef, {
+                    connections: 8,
+                    n_ctx: WLLAMA_CONTEXT_SIZE,
+                    n_gpu_layers,
+                    n_threads,
+                    progressCallback,
+                    ...(n_gpu_layers > 0 ? {
+                        n_batch: WLLAMA_GPU_BATCH_SIZE,
+                        n_ubatch: WLLAMA_GPU_UBATCH_SIZE
+                    } : {})
+                });
             };
 
             const loadWithFallback = async function () {
@@ -923,7 +912,7 @@ const MODEL_QUANT = "Q4_K_M";
     }
 
     async function detectLanguageWithAI(text) {
-        // Truncate to keep well within the 712-token context
+        // A short sample is enough to identify the language and keeps prefill fast
         const inputText = text.length > 500 ? text.substring(0, 500) : text;
 
         // Debug mode: Force failure for testing failover
@@ -971,8 +960,8 @@ const MODEL_QUANT = "Q4_K_M";
     }
 
     async function detectPiiWithAI(text) {
-        // Truncate to keep well within the 712-token context
-        const inputText = text.length > 600 ? text.substring(0, 600) : text;
+        // Truncate to leave room for the response within the context window
+        const inputText = text.length > 4000 ? text.substring(0, 4000) : text;
 
         // Debug mode: Force failure for testing failover
         if (debugConfig.enabled && debugConfig.forceWllamaGenerationFail) {
@@ -991,7 +980,7 @@ const MODEL_QUANT = "Q4_K_M";
                     content: "Extract all personally identifiable information (PII) from the following text. Find: person names, email addresses, phone numbers, and complete physical postal addresses. Inspect labeled fields such as Customer, Name, Telephone, Phone, Email, and Address. Treat a customer name, a telephone number in any national format, and a street address with its locality and postal code as PII. Do not return an empty array when any such value is present.\n\nRespond with ONLY a JSON array of objects, each with \"type\" (one of: \"Person\", \"Email\", \"Phone\", \"Address\") and \"value\" (exact text as it appears). Return the complete address as one value, not both a full address and a partial address.\n\nText:\n---\n" + inputText + "\n---"
                 }
             ],
-            max_tokens: 300,
+            max_tokens: 1024,
             temperature: 0.1,
             top_k: 30,
             top_p: 0.85,

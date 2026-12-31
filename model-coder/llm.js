@@ -6,7 +6,10 @@ const WASM_PATHS = {
 
 const MODEL_REPO = "unsloth/Phi-4-mini-instruct-GGUF";
 const MODEL_QUANT = "Q4_K_M";
-const MODEL_N_CTX = 712;
+const MODEL_N_CTX = 4096;
+const MAX_OUTPUT_TOKENS = 1024;
+const GPU_BATCH_SIZE = 128;
+const GPU_UBATCH_SIZE = 32;
 const MODERATION_LIST_PATH = "./moderation/mod.txt";
 const MODERATION_SAFE_RESPONSE = "I'm sorry. I can't help with that. Either your system instructions or user input included content that was flagged by the moderation system. If you think this was a mistake, please try rephrasing your input or instructions and try again.";
 const WIKIPEDIA_MODEL_NAME = "Wikipedia API (Basic Chat)";
@@ -272,22 +275,6 @@ class ModelCoderLLM {
             console.log('[DEBUG MODE] Debug config:', { enabled, forceWllamaGenerationFail });
         }
         return { enabled, forceWllamaGenerationFail };
-    }
-
-    checkHardwareRequirements() {
-        const MIN_MEMORY_GB = 8;
-        const MIN_CORES = 8;
-        const deviceMemory = navigator.deviceMemory || 0;
-        const cores = navigator.hardwareConcurrency || 0;
-
-        console.log(`Hardware check: ${deviceMemory}GB RAM, ${cores} cores`);
-        console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-        if (deviceMemory < MIN_MEMORY_GB || cores < MIN_CORES) {
-            console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-            return false;
-        }
-        return true;
     }
 
     async _ensureModerationTerms() {
@@ -639,15 +626,6 @@ class ModelCoderLLM {
             basic: true
         };
 
-        // Check hardware requirements before attempting to load model
-        if (!forceBasic && !this.checkHardwareRequirements()) {
-            this.availableModes.cpu = false;
-            this._activateBasicMode("AI model hardware requirements not met");
-            this.isReady = true;
-            this.isLoading = false;
-            return;
-        }
-
         if (forceBasic) {
             this._activateBasicMode("forced fallback mode");
             this.isReady = true;
@@ -779,7 +757,14 @@ class ModelCoderLLM {
         const attemptLoad = async (n_gpu_layers, n_threads) => {
             if (this.wllama) { try { await this.wllama.exit(); } catch (_) { } this.wllama = null; }
             this.wllama = new Wllama(WASM_PATHS);
-            await this.wllama.loadModelFromHF(modelRef, { connections: 8, n_ctx: MODEL_N_CTX, n_gpu_layers, n_threads, progressCallback });
+            await this.wllama.loadModelFromHF(modelRef, {
+                connections: 8,
+                n_ctx: MODEL_N_CTX,
+                n_gpu_layers,
+                n_threads,
+                progressCallback,
+                ...(n_gpu_layers > 0 ? { n_batch: GPU_BATCH_SIZE, n_ubatch: GPU_UBATCH_SIZE } : {})
+            });
         };
 
         if (gpuEnabled) {
@@ -947,7 +932,7 @@ class ModelCoderLLM {
             let fullText = "";
             await this.wllama.createChatCompletion({
                 messages,
-                max_tokens: 512,
+                max_tokens: MAX_OUTPUT_TOKENS,
                 temperature: 0.2,
                 top_k: 30,
                 top_p: 0.85,
@@ -974,7 +959,7 @@ class ModelCoderLLM {
         // Non-streaming: single completion call, returns when fully generated
         const result = await this.wllama.createChatCompletion({
             messages,
-            max_tokens: 512,
+            max_tokens: MAX_OUTPUT_TOKENS,
             temperature: 0.2,
             top_k: 30,
             top_p: 0.85,

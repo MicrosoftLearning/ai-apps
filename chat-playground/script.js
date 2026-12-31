@@ -1,5 +1,11 @@
 import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
+const WLLAMA_CONTEXT_SIZE = 4096;
+const DEFAULT_MAX_TOKENS = 1000; // Must be a step of the Max Tokens slider
+const WLLAMA_GPU_BATCH_SIZE = 128;
+const WLLAMA_GPU_UBATCH_SIZE = 32;
+const HISTORY_MESSAGE_LIMIT = 4; // Two previous prompt/response turns
+
 // Utility function to escape HTML and prevent XSS
 function escapeHtml(text) {
     const div = document.createElement('div');
@@ -51,7 +57,7 @@ class ChatPlayground {
             modelParameters: {
                 temperature: 0.2,
                 top_p: 0.7,
-                max_tokens: 400,
+                max_tokens: DEFAULT_MAX_TOKENS,
                 repetition_penalty: 1.1
             },
             fileUpload: {
@@ -329,7 +335,7 @@ class ChatPlayground {
         return {
             temperature: 0.2,
             top_p: 0.7,
-            max_tokens: 768,
+            max_tokens: DEFAULT_MAX_TOKENS,
             repetition_penalty: 1.1
         };
     }
@@ -1266,34 +1272,6 @@ class ChatPlayground {
         this.modelSelect.addEventListener('change', () => this.handleModelChange());
     }
 
-    // ============================================================================
-    // HARDWARE REQUIREMENTS CHECK
-    // ============================================================================
-
-    /**
-     * Check if the device meets minimum hardware requirements for running
-     * the Phi 4-mini model. Returns false if device memory or CPU cores
-     * are below the minimum thresholds.
-     * @returns {boolean} true if hardware meets requirements, false otherwise.
-     */
-    checkHardwareRequirements() {
-        const MIN_MEMORY_GB = 8;
-        const MIN_CORES = 8;
-
-        const deviceMemory = navigator.deviceMemory || 0;
-        const cores = navigator.hardwareConcurrency || 0;
-
-        console.log(`Hardware check: ${deviceMemory}GB RAM, ${cores} cores`);
-        console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-        if (deviceMemory < MIN_MEMORY_GB || cores < MIN_CORES) {
-            console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-            return false;
-        }
-
-        return true;
-    }
-
     async initializeModel() {
         // Setup cancel link event listener first
         this.setupCancelLink();
@@ -1366,24 +1344,6 @@ class ChatPlayground {
     }
 
     async initializeEngine() {
-        // Check hardware requirements before attempting to load model
-        if (!this.checkHardwareRequirements()) {
-            console.log('Hardware requirements not met, using Wikipedia mode only');
-            this.wllamaFailed = true;
-            this.wllamaLoaded = false;
-            this.usingWllama = false;
-            this.usingWikipedia = true;
-            this.currentMode = 'none';
-            this.currentModelId = 'None (Wikipedia)';
-            this.config.modelParameters = this.getModelDefaults();
-            this.updateParameterUI();
-            this.updateProgress(100, 'Wikipedia mode ready!<br><small style="font-size: 0.9em; color: #666;">Your device does not meet the minimum requirements (8GB RAM, 8 CPU cores) for the AI model.</small>', true);
-            setTimeout(() => {
-                this.enableUI();
-            }, 2000);
-            return;
-        }
-
         this.modelLoadingAbortController = new AbortController();
 
         try {
@@ -1447,7 +1407,7 @@ class ChatPlayground {
 
         const baseParams = {
             connections: 8,
-            n_ctx: 712,
+            n_ctx: WLLAMA_CONTEXT_SIZE,
             progressCallback: ({ loaded, total }) => {
                 if (this.modelLoadingCancelled) return;
                 const percentage = Math.round((loaded / total) * 100);
@@ -1485,7 +1445,15 @@ class ChatPlayground {
         // Helper: create a fresh Wllama instance and load the model.
         const attemptLoad = async (n_gpu_layers, n_threads) => {
             this.wllama = new Wllama(CONFIG_PATHS);
-            await this.wllama.loadModelFromHF(modelRef, { ...baseParams, n_gpu_layers, n_threads });
+            await this.wllama.loadModelFromHF(modelRef, {
+                ...baseParams,
+                n_gpu_layers,
+                n_threads,
+                ...(n_gpu_layers > 0 ? {
+                    n_batch: WLLAMA_GPU_BATCH_SIZE,
+                    n_ubatch: WLLAMA_GPU_UBATCH_SIZE
+                } : {})
+            });
         };
 
         if (this.modelLoadingCancelled) {
@@ -2025,9 +1993,9 @@ class ChatPlayground {
                 { role: "system", content: systemContent }
             ];
 
-            // Add only the last conversation pair (previous prompt + response)
+            // Add the most recent conversation turns
             // History already stores first-sentence-only content, so no truncation needed here
-            messages.push(...this.conversationHistory.slice(-2));
+            messages.push(...this.conversationHistory.slice(-HISTORY_MESSAGE_LIMIT));
 
             // Add user message with image analysis if available
             let finalUserMessage = userMessage;
@@ -2577,7 +2545,7 @@ class ChatPlayground {
                 penalty_repeat: this.config.modelParameters.repetition_penalty,
                 penalty_last_n: 64,
                 stop: ['[Current image shows:', '\nUser:', '\nHuman:'],
-                cache_prompt: false, // Prevent KV cache accumulation to avoid memory buffer errors with small context window
+                cache_prompt: false, // Prevent KV cache accumulation to avoid memory buffer errors
                 abortSignal: controller.signal,
                 stream: true,
                 stream_options: { include_usage: true },
@@ -3896,7 +3864,7 @@ class ChatPlayground {
                 console.log('Using Wllama for voice response generation');
                 const voiceMessages = [
                     { role: 'system', content: this.currentSystemMessage + '\nKeep responses short and succinct.' },
-                    ...this.conversationHistory.slice(-2),
+                    ...this.conversationHistory.slice(-HISTORY_MESSAGE_LIMIT),
                     { role: 'user', content: voiceModeUserMessage }
                 ];
 
@@ -4818,7 +4786,7 @@ window.resetParametersFromModal = function () {
     const defaults = window.chatPlaygroundApp ? window.chatPlaygroundApp.getModelDefaults() : {
         temperature: 0.2,
         top_p: 0.7,
-        max_tokens: 768,
+        max_tokens: DEFAULT_MAX_TOKENS,
         repetition_penalty: 1.1
     };
 

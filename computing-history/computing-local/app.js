@@ -1,5 +1,10 @@
 import { Wllama } from 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
 
+const WLLAMA_CONTEXT_SIZE = 4096;
+const WLLAMA_MAX_OUTPUT_TOKENS = 1024;
+const WLLAMA_GPU_BATCH_SIZE = 128;
+const WLLAMA_GPU_UBATCH_SIZE = 32;
+
 const chatContainer = document.getElementById('chat-messages');
 const textInput = document.getElementById('text-input');
 const sendBtn = document.getElementById('send-btn');
@@ -197,34 +202,6 @@ function buildClassInfoPrompt(classIndex) {
 }
 
 // ============================================================================
-// HARDWARE REQUIREMENTS CHECK
-// ============================================================================
-
-/**
- * Check if the device meets minimum hardware requirements for running
- * the Phi 4-mini model. Returns false if device memory or CPU cores
- * are below the minimum thresholds.
- * @returns {boolean} true if hardware meets requirements, false otherwise.
- */
-function checkHardwareRequirements() {
-    const MIN_MEMORY_GB = 8;
-    const MIN_CORES = 8;
-
-    const deviceMemory = navigator.deviceMemory || 0;
-    const cores = navigator.hardwareConcurrency || 0;
-
-    console.log(`Hardware check: ${deviceMemory}GB RAM, ${cores} cores`);
-    console.log(`Requirements: ${MIN_MEMORY_GB}GB RAM, ${MIN_CORES} cores`);
-
-    if (deviceMemory < MIN_MEMORY_GB || cores < MIN_CORES) {
-        console.log(`Hardware below minimum requirements - disabling Phi 4-mini`);
-        return false;
-    }
-
-    return true;
-}
-
-// ============================================================================
 // INITIALIZATION FUNCTIONS
 // ============================================================================
 
@@ -267,23 +244,6 @@ async function init() {
 
         // Create abort controller for model loading
         modelLoadingAbortController = new AbortController();
-
-        // Check hardware requirements before attempting to load model
-        if (!checkHardwareRequirements()) {
-            console.log('Hardware requirements not met, using Basic mode only');
-            currentMode = 'basic';
-            availableModes.cpu = false;
-            updateModelName('Wikipedia API (Basic)');
-            updateLoadingStatus('phi', 'ready', 'Basic');
-            const infoMsg = 'Your device does not meet the minimum requirements (8GB RAM, 8 CPU cores) for running the Phi 4-mini model. Using Basic (Wikipedia) mode.';
-            hideLoadingOverlay();
-            updateModeSelect();
-            setTimeout(() => {
-                textInput.focus();
-                addMessage(infoMsg, 'bot');
-            }, 550);
-            return;
-        }
 
         console.log('Initializing wllama (CPU mode)...');
         try {
@@ -765,14 +725,22 @@ async function initWllama(progressCallback = null) {
 
         const baseParams = {
             connections: 8,
-            n_ctx: 712,
+            n_ctx: WLLAMA_CONTEXT_SIZE,
             progressCallback: internalProgressCallback
         };
 
         // Helper: create a fresh Wllama instance and load the model.
         const attemptLoad = async (n_gpu_layers, n_threads) => {
             wllama = new Wllama(CONFIG_PATHS);
-            await wllama.loadModelFromHF(modelRef, { ...baseParams, n_gpu_layers, n_threads });
+            await wllama.loadModelFromHF(modelRef, {
+                ...baseParams,
+                n_gpu_layers,
+                n_threads,
+                ...(n_gpu_layers > 0 ? {
+                    n_batch: WLLAMA_GPU_BATCH_SIZE,
+                    n_ubatch: WLLAMA_GPU_UBATCH_SIZE
+                } : {})
+            });
         };
 
         updateLoadingStatus('phi', 'loading', '20%');
@@ -2213,7 +2181,7 @@ async function generateWithWllama(query, bubbleElement = null, bubblePrefix = ''
         currentStream = { type: 'wllama-callback-stream' };
         await wllama.createChatCompletion({
             messages,
-            max_tokens: 512,
+            max_tokens: WLLAMA_MAX_OUTPUT_TOKENS,
             temperature: 0.1,
             top_k: 30,
             top_p: 0.9,
